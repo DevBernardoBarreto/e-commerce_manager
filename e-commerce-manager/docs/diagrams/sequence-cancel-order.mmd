@@ -1,0 +1,17 @@
+sequenceDiagram
+    autonumber
+    actor U as Usuario
+    participant O as Order Service
+    participant I as Inventory Service
+    participant DB as orderdb
+    U->>O: PATCH /api/orders/{id}/status {CANCELLED}
+    O->>DB: busca pedido (CONFIRMED)
+    O->>I: POST /api/inventory/reservations/{id}/release
+    alt estoque devolvido
+        I-->>O: 204 (idempotente)
+        O->>DB: status = CANCELLED
+        O-->>U: 200 OK
+    else Inventory indisponivel
+        I--xO: erro / timeout
+        O-->>U: 503 (pedido continua CONFIRMED)
+    end

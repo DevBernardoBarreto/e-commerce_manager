@@ -1,0 +1,135 @@
+# Uso: cp .env.example .env  (edite as senhas)  &&  docker compose up -d --build
+name: ecommerce-manager
+
+x-java-service: &java-service
+  restart: unless-stopped
+  environment: &java-env
+    LOG_FORMAT: ecs
+    DB_USER: ${POSTGRES_USER:?defina POSTGRES_USER no .env}
+    DB_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+  networks: [ecommerce]
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?defina POSTGRES_USER no .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      # Executado apenas na primeira inicializacao do volume: cria productdb, inventorydb e orderdb.
+      - ./infrastructure/postgres/init-databases.sh:/docker-entrypoint-initdb.d/init-databases.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [ecommerce]
+
+  product-service:
+    <<: *java-service
+    build: ./product-service
+    environment:
+      <<: *java-env
+      DB_URL: jdbc:postgresql://postgres:5432/productdb
+    ports: ["8081:8081"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck: &java-health
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8081/actuator/health/readiness || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+  inventory-service:
+    <<: *java-service
+    build: ./inventory-service
+    environment:
+      <<: *java-env
+      DB_URL: jdbc:postgresql://postgres:5432/inventorydb
+    ports: ["8082:8082"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      <<: *java-health
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8082/actuator/health/readiness || exit 1"]
+
+  order-service:
+    <<: *java-service
+    build: ./order-service
+    environment:
+      <<: *java-env
+      DB_URL: jdbc:postgresql://postgres:5432/orderdb
+      PRODUCT_SERVICE_URL: http://product-service:8081
+      INVENTORY_SERVICE_URL: http://inventory-service:8082
+    ports: ["8083:8083"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      product-service: { condition: service_healthy }
+      inventory-service: { condition: service_healthy }
+    healthcheck:
+      <<: *java-health
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8083/actuator/health/readiness || exit 1"]
+
+  api-gateway:
+    build: ./api-gateway
+    restart: unless-stopped
+    environment:
+      LOG_FORMAT: ecs
+      PRODUCT_SERVICE_URL: http://product-service:8081
+      INVENTORY_SERVICE_URL: http://inventory-service:8082
+      ORDER_SERVICE_URL: http://order-service:8083
+    ports: ["8080:8080"]
+    depends_on:
+      product-service: { condition: service_healthy }
+      inventory-service: { condition: service_healthy }
+      order-service: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health/readiness || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks: [ecommerce]
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    ports: ["3000:80"]
+    depends_on:
+      api-gateway: { condition: service_healthy }
+    networks: [ecommerce]
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    restart: unless-stopped
+    volumes:
+      - ./infrastructure/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infrastructure/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    ports: ["9090:9090"]
+    networks: [ecommerce]
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?defina GRAFANA_ADMIN_PASSWORD no .env}
+    volumes:
+      - ./infrastructure/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infrastructure/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports: ["3001:3000"]
+    depends_on: [prometheus]
+    networks: [ecommerce]
+
+networks:
+  ecommerce:
+
+volumes:
+  postgres-data:
+  prometheus-data:
+  grafana-data:

@@ -1,0 +1,35 @@
+flowchart TB
+    subgraph OrderService[Order Service]
+        oc[OrderController]
+        osv[OrderService - saga com compensacao]
+        orp[OrderRepository]
+        pcl[ProductClient]
+        icl[InventoryClient]
+        oc --> osv
+        osv --> orp
+        osv --> pcl
+        osv --> icl
+    end
+    subgraph InventoryService[Inventory Service]
+        ic[InventoryController]
+        isv[InventoryService - reserva / liberacao idempotentes]
+        sir[StockItemRepository - lock pessimista]
+        smr[StockMovementRepository]
+        ic --> isv
+        isv --> sir
+        isv --> smr
+    end
+    subgraph ProductService[Product Service]
+        pc[ProductController]
+        psv[ProductService]
+        prp[ProductRepository]
+        pc --> psv
+        psv --> prp
+    end
+    pcl -->|GET /api/products/id| pc
+    icl -->|POST /api/inventory/reservations| ic
+    icl -->|POST /api/inventory/reservations/id/release| ic
+    orp --> odb[(orderdb)]
+    sir --> idb[(inventorydb)]
+    smr --> idb
+    prp --> pdb[(productdb)]

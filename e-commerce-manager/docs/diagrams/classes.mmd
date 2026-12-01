@@ -1,0 +1,91 @@
+classDiagram
+    direction LR
+    class Product {
+        Long id
+        String name
+        String description
+        BigDecimal price
+        String sku (unico)
+        boolean active
+        Instant createdAt
+        Instant updatedAt
+    }
+    class StockItem {
+        Long id
+        Long productId (unico)
+        String sku
+        int quantity
+        int minQuantity
+        Instant updatedAt
+        increase(int)
+        decrease(int)
+        isLowStock() boolean
+    }
+    class StockMovement {
+        Long id
+        Long productId
+        MovementType type
+        int quantity
+        int balanceAfter
+        String reason
+        String reference
+        Instant createdAt
+    }
+    class MovementType {
+        <<enumeration>>
+        ENTRY
+        EXIT
+        RESERVATION
+        RELEASE
+    }
+    class Order {
+        Long id
+        String customerName
+        String customerEmail
+        OrderStatus status
+        BigDecimal total
+        String failureReason
+        Instant createdAt
+        recalculateTotal()
+        addItem(OrderItem)
+    }
+    class OrderItem {
+        Long id
+        Long productId
+        String productName
+        String sku
+        BigDecimal unitPrice
+        int quantity
+        getSubtotal() BigDecimal
+    }
+    class OrderStatus {
+        <<enumeration>>
+        PENDING
+        CONFIRMED
+        SHIPPED
+        DELIVERED
+        CANCELLED
+        FAILED
+    }
+    class OrderService {
+        create(OrderRequest) Order
+        updateStatus(Long, OrderStatus) Order
+    }
+    class InventoryService {
+        registerEntry()
+        registerExit()
+        reserve(orderId, items)
+        release(orderId)
+    }
+    class ProductClient
+    class InventoryClient
+    Order "1" *-- "1..*" OrderItem
+    Order --> OrderStatus
+    StockMovement --> MovementType
+    StockItem "1" .. "*" StockMovement : mesmo productId
+    OrderService --> ProductClient
+    OrderService --> InventoryClient
+    InventoryService --> StockItem
+    InventoryService --> StockMovement
+    OrderItem ..> Product : copia (snapshot) de nome, SKU e preco
+    StockItem ..> Product : referencia logica por productId (sem FK entre bancos)

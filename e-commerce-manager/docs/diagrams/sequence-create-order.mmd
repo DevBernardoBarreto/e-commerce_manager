@@ -1,0 +1,31 @@
+sequenceDiagram
+    autonumber
+    actor U as Usuario
+    participant F as Frontend
+    participant G as API Gateway
+    participant O as Order Service
+    participant P as Product Service
+    participant I as Inventory Service
+    participant DB as orderdb
+    U->>F: Finaliza pedido
+    F->>G: POST /api/orders
+    G->>O: POST /api/orders
+    loop para cada produto
+        O->>P: GET /api/products/{id}
+        P-->>O: nome, SKU, preco, ativo
+    end
+    O->>DB: grava pedido (PENDING) com total calculado
+    O->>I: POST /api/inventory/reservations
+    alt estoque suficiente
+        I-->>O: 204 (baixa atomica de todos os itens)
+        O->>DB: status = CONFIRMED
+        O-->>F: 201 Created
+    else estoque insuficiente
+        I-->>O: 409 Conflict (nada foi reservado)
+        O->>DB: status = FAILED + motivo
+        O-->>F: 409 Conflict
+    else Inventory indisponivel / timeout
+        O->>I: POST /reservations/{id}/release (compensacao)
+        O->>DB: status = FAILED + motivo
+        O-->>F: 503 Service Unavailable
+    end

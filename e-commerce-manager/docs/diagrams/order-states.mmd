@@ -1,0 +1,10 @@
+stateDiagram-v2
+    [*] --> PENDING: pedido gravado
+    PENDING --> CONFIRMED: estoque reservado
+    PENDING --> FAILED: reserva recusada ou incerta
+    CONFIRMED --> SHIPPED: enviar
+    CONFIRMED --> CANCELLED: cancelar (libera estoque)
+    SHIPPED --> DELIVERED: entregar
+    DELIVERED --> [*]
+    CANCELLED --> [*]
+    FAILED --> [*]

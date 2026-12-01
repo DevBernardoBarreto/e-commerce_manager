@@ -1,0 +1,35 @@
+flowchart LR
+    user([Usuario / Navegador])
+    subgraph edge[Entrada]
+        fe[Frontend React + Nginx :3000]
+        gw[API Gateway :8080]
+    end
+    subgraph svc[Microsservicos Spring Boot]
+        ps[Product Service :8081]
+        is[Inventory Service :8082]
+        os[Order Service :8083]
+    end
+    subgraph data[PostgreSQL 16 - um servidor, um banco por servico]
+        pdb[(productdb)]
+        idb[(inventorydb)]
+        odb[(orderdb)]
+    end
+    subgraph obs[Observabilidade]
+        prom[Prometheus :9090]
+        graf[Grafana :3001]
+    end
+    user -->|HTTP| fe
+    fe -->|"proxy /api"| gw
+    gw -->|/api/products| ps
+    gw -->|/api/inventory| is
+    gw -->|/api/orders| os
+    os -->|"REST: consulta produto"| ps
+    os -->|"REST: reserva / libera estoque"| is
+    ps --> pdb
+    is --> idb
+    os --> odb
+    prom -.->|"scrape /actuator/prometheus"| gw
+    prom -.-> ps
+    prom -.-> is
+    prom -.-> os
+    graf -->|PromQL| prom

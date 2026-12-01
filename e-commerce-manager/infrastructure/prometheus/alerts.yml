@@ -1,0 +1,21 @@
+groups:
+  - name: ecommerce
+    rules:
+      - alert: ServiceDown
+        expr: up == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "Servico {{ $labels.job }} fora do ar"
+      - alert: HighErrorRate
+        expr: sum by (application) (rate(http_server_requests_seconds_count{status=~"5.."}[5m])) > 0.1
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "Taxa de erros 5xx elevada em {{ $labels.application }}"
+      - alert: LowStockProducts
+        expr: inventory_low_stock_items > 0
+        for: 5m
+        labels: { severity: info }
+        annotations:
+          summary: "{{ $value }} produto(s) com estoque baixo"
